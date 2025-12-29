@@ -936,28 +936,43 @@ module.exports = async function conversationRoute(fastify, opts = {}) {
           'SELECT id, role, content, type, metadata, created_at FROM message WHERE conversation_id = ? ORDER BY id ASC',
           [conversationId]
         );
+
       } catch (error) {
         fastify.log.error({ err: error, conversationId }, 'Failed to load conversation messages');
         return reply.sendError('Failed to load conversation messages', 500);
       }
 
       const messages = Array.isArray(messageRows)
-        ? messageRows.map((row) => {
+        ? messageRows.reduce((acc, row) => {
             const role = typeof row.role === 'string' ? row.role : '';
+            const metadata = parseJsonColumn(row.metadata);
+
+            // 过滤：去掉所有 tool 消息（tool 为内部调用结果）
+            if (role === 'tool') {
+              return acc;
+            }
+
+            // 过滤：去掉 assistant 发向 tool 的中间消息（metadata 中包含 tool_calls）
+            if (role === 'assistant' && metadata && Array.isArray(metadata.tool_calls) && metadata.tool_calls.length > 0) {
+              return acc;
+            }
+
             const content =
               typeof row.content === 'string' && row.content.length > 0
                 ? row.content
                 : ensureStringContent(row.content);
 
-            return {
+            acc.push({
               id: Number(row.id),
               role,
               content,
               type: typeof row.type === 'string' ? row.type : 'text',
-              metadata: parseJsonColumn(row.metadata),
+              metadata,
               createdAt: normalizeDate(row.created_at)
-            };
-          })
+            });
+
+            return acc;
+          }, [])
         : [];
 
       const agentIds = [];

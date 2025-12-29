@@ -377,8 +377,13 @@ const handleRun = () => {
   messages.value = []  // 每次运行前清空消息历史
 
   // 1. 生成拓扑分层结构
-  const nodes = elements.value.filter(el => el.type !== 'edge');
-  const edges = elements.value.filter(el => el.type === 'edge');
+  // 通过是否存在 `source` 和 `target` 字段区分 edge 和 node
+  const nodes = elements.value.filter(el => !(el && el.source !== undefined && el.target !== undefined));
+  const edges = elements.value.filter(el => (el && el.source !== undefined && el.target !== undefined));
+
+  console.log('nodes array:', nodes); // 打印levels数组内部信息
+  console.log('edges array:', edges); // 打印levels数组内部信息
+
   const inDegree = {};
   const outEdges = {};
   nodes.forEach(node => {
@@ -409,6 +414,8 @@ const handleRun = () => {
     currentLevel = nextLevel;
   }
 
+  console.log('Levels array:', levels); // 打印levels数组内部信息
+
   // 2. 定义节点执行逻辑（动态组合消息历史）
   // 辅助：递归获取所有父节点（依赖节点，去重，按依赖顺序）
   const getParentNodes = (nodeId, edges, visited = new Set()) => {
@@ -426,15 +433,14 @@ const handleRun = () => {
   };
 
   const runNode = async (nodeId) => {
-    const node = elements.value.find(el => el.id === nodeId && el.type !== 'edge');
+    const node = elements.value.find(el => el.id === nodeId && !(el && el.source !== undefined && el.target !== undefined));
     if (node) {
-      node.data.loading = true;
       try {
         // 组合消息历史：递归所有父节点的 info/output
         const parentNodeIds = getParentNodes(nodeId, edges);
         const messages = [];
         for (const prevId of parentNodeIds) {
-          const prevNode = elements.value.find(el => el.id === prevId && el.type !== 'edge');
+          const prevNode = elements.value.find(el => el.id === prevId && !(el && el.source !== undefined && el.target !== undefined));
           if (prevNode) {
             if (prevNode.data && prevNode.data.info) {
               messages.push({ role: 'user', content: prevNode.data.info });
@@ -448,6 +454,8 @@ const handleRun = () => {
         if (node.data.info) {
           messages.push({ role: 'user', content: node.data.info });
         }
+        console.log('Messages array:', messages); // 添加日志打印messages数组
+
         // 如果是 agent 节点，发起 agent_call 请求
         if (node.data.type === 'agent' && node.data.agentId && user.value && user.value.id) {
           try {
@@ -476,16 +484,29 @@ const handleRun = () => {
           }
         }
       } finally {
-        node.data.loading = false;
+        // loading 状态由上层按层管理，避免在这里清除
       }
     }
   };
 
-  // 3. 按层串行，层内并行执行
+  // 3. 按层串行执行，且在本层最后一个节点完成前，本层所有节点保持 loading 状态
   (async () => {
     for (const level of levels) {
+      // 标记本层所有节点为 loading，保证 UI 同时显示运行中
+      for (const nodeId of level) {
+        const n = elements.value.find(el => el.id === nodeId && !(el && el.source !== undefined && el.target !== undefined));
+        if (n) n.data.loading = true;
+      }
+
+      // 本层按顺序串行执行
       for (const nodeId of level) {
         await runNode(nodeId);
+      }
+
+      // 本层全部完成后，清除 loading 状态
+      for (const nodeId of level) {
+        const n = elements.value.find(el => el.id === nodeId && !(el && el.source !== undefined && el.target !== undefined));
+        if (n) n.data.loading = false;
       }
       // await Promise.all(level.map(runNode));
     }

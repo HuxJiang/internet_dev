@@ -17,8 +17,8 @@ INSERT INTO `agent` (`id`, `name`, `description`, `avatar`, `category`, `url`, `
 
 INSERT INTO `user_agent` (`id`, `user_id`, `agent_id`, `is_owner`, `created_at`, `updated_at`) VALUES
 (1, 1, 1, 1, '2025-11-20 15:45:52', '2025-11-20 18:30:59'),
-(2, 1, 2, 1, '2025-11-20 15:48:03', '2025-11-20 15:48:03'),
-(3, 1, 3, 1, '2025-11-20 15:46:03', '2025-11-20 15:58:03');
+(2, 1, 2, 0, '2025-11-20 15:48:03', '2025-11-20 15:48:03'),
+(3, 1, 3, 0, '2025-11-20 15:46:03', '2025-11-20 15:58:03');
 
 INSERT INTO `conversation` (`id`, `creator_id`, `main_agent_id`, `title`, `metadata`, `provider`, `model`, `temperature`, `max_tokens`, `created_at`, `updated_at`) VALUES
 (1, 1, 1, 'This is test title for agent with id 1.', '{"source": "web", "user_agent": "Mozilla/5.0..."}', 'deepseek', 'deepseek-chat', 0.80, 1024, '2025-11-21 14:14:49', '2025-11-21 14:14:49'),
